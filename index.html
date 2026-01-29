@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background: #0a0a12;
+            overflow: hidden;
+            font-family: 'SF Pro Display', -apple-system, system-ui, sans-serif;
+            color: #fff;
+        }
+        
+        canvas { display: block; cursor: grab; }
+        canvas:active { cursor: grabbing; }
+        
+        .ui {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            pointer-events: none;
+        }
+        
+        .panel {
+            background: rgba(10, 10, 20, 0.85);
+            padding: 16px 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            min-width: 220px;
+            margin-bottom: 12px;
+        }
+        
+        .title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            opacity: 0.5;
+            margin-bottom: 8px;
+        }
+        
+        .value {
+            font-size: 24px;
+            font-weight: 300;
+        }
+        
+        .sub {
+            font-size: 12px;
+            opacity: 0.6;
+            margin-top: 4px;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 12px;
+        }
+        
+        .stat {
+            font-size: 11px;
+        }
+        
+        .stat-value {
+            font-size: 16px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .stat-label {
+            opacity: 0.5;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .timeline {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+        
+        .time-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+        
+        .time-btn:hover { background: rgba(255, 255, 255, 0.2); }
+        .time-btn.active { background: rgba(100, 180, 255, 0.3); border-color: rgba(100, 180, 255, 0.5); }
+        
+        .events {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            width: 280px;
+            max-height: 400px;
+            overflow-y: auto;
+            pointer-events: none;
+        }
+        
+        .event {
+            background: rgba(10, 10, 20, 0.85);
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            border-left: 3px solid;
+            backdrop-filter: blur(10px);
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .event-time {
+            font-size: 10px;
+            opacity: 0.5;
+            margin-bottom: 4px;
+        }
+        
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            font-size: 11px;
+            opacity: 0.4;
+            z-index: 100;
+        }
+        
+        .minimap {
+            position: fixed;
+            bottom: 80px;
+            right: 20px;
+            width: 150px;
+            height: 150px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            z-index: 100;
+        }
+        
+        .minimap canvas {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="main"></canvas>
+    
+    <div class="ui">
+        <div class="panel">
+            <div class="title">World Age</div>
+            <div class="value" id="age">Year 0</div>
+            <div class="sub" id="era">The Dawn</div>
+        </div>
+        <div class="panel">
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-value" id="civCount">0</div>
+                    <div class="stat-label">Civilizations</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value" id="popCount">0</div>
+                    <div class="stat-label">Population</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value" id="cityCount">0</div>
+                    <div class="stat-label">Cities</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value" id="eventCount">0</div>
+                    <div class="stat-label">Events</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="events" id="events"></div>
+    
+    <div class="timeline">
+        <button class="time-btn" data-speed="0">⏸</button>
+        <button class="time-btn active" data-speed="1">1×</button>
+        <button class="time-btn" data-speed="5">5×</button>
+        <button class="time-btn" data-speed="20">20×</button>
+        <button class="time-btn" data-speed="100">100×</button>
+    </div>
+    
+    <div class="minimap">
+        <canvas id="minimap"></canvas>
+    </div>
+    
+    <div class="controls">
+        Scroll to zoom · Drag to pan · Click for details
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════
+        // COSMOS - A Living World
+        // ═══════════════════════════════════════════════════════════════
+        
+        const canvas = document.getElementById('main');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap');
+        const minimapCtx = minimapCanvas.getContext('2d');
+        
+        let width, height;
+        
+        // World parameters
+        const WORLD_SIZE = 512;
+        const CHUNK_SIZE = 16;
+        
+        // Camera
+        let camera = {
+            x: WORLD_SIZE / 2,
+            y: WORLD_SIZE / 2,
+            zoom: 2,
+            targetZoom: 2
+        };
+        
+        // Time
+        let worldTime = 0;
+        let timeSpeed = 1;
+        let era = 'The Dawn';
+        
+        // World data
+        let terrain = [];
+        let moisture = [];
+        let temperature = [];
+        let biomes = [];
+        let resources = [];
+        let civilizations = [];
+        let cities = [];
+        let history = [];
+        
+        // Noise functions
+        function noise2D(x, y, seed = 0) {
+            const n = Math.sin(x * 12.9898 + y * 78.233 + seed) * 43758.5453;
+            return n - Math.floor(n);
+        }
+        
+        function fractalNoise(x, y, octaves, persistence, scale, seed = 0) {
+            let total = 0;
+            let frequency = scale;
+            let amplitude = 1;
+            let maxValue = 0;
+            
+            for (let i = 0; i < octaves; i++) {
+                // Smoother interpolated noise
+                const fx = x * frequency;
+                const fy = y * frequency;
+                const ix = Math.floor(fx);
+                const iy = Math.floor(fy);
+                const fracX = fx - ix;
+                const fracY = fy - iy;
+                
+                const v1 = noise2D(ix, iy, seed + i * 100);
+                const v2 = noise2D(ix + 1, iy, seed + i * 100);
+                const v3 = noise2D(ix, iy + 1, seed + i * 100);
+                const v4 = noise2D(ix + 1, iy + 1, seed + i * 100);
+                
+                const i1 = v1 + fracX * (v2 - v1);
+                const i2 = v3 + fracX * (v4 - v3);
+                const value = i1 + fracY * (i2 - i1);
+                
+                total += value * amplitude;
+                maxValue += amplitude;
+                amplitude *= persistence;
+                frequency *= 2;
+            }
+            
+            return total / maxValue;
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // WORLD GENERATION
+        // ═══════════════════════════════════════════════════════════════
+        
+        function generateWorld() {
+            const seed = Math.random() * 10000;
+            
+            terrain = new Float32Array(WORLD_SIZE * WORLD_SIZE);
+            moisture = new Float32Array(WORLD_SIZE * WORLD_SIZE);
+            temperature = new Float32Array(WORLD_SIZE * WORLD_SIZE);
+            biomes = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
+            resources = new Float32Array(WORLD_SIZE * WORLD_SIZE);
+            
+            for (let y = 0; y < WORLD_SIZE; y++) {
+                for (let x = 0; x < WORLD_SIZE; x++) {
+                    const i = y * WORLD_SIZE + x;
+                    
+                    // Height (continental + detail)
+                    let h = fractalNoise(x, y, 6, 0.5, 0.008, seed);
+                    
+                    // Create continents with island edges
+                    const distFromCenter = Math.sqrt(
+                        Math.pow((x - WORLD_SIZE/2) / (WORLD_SIZE/2), 2) +
+                        Math.pow((y - WORLD_SIZE/2) / (WORLD_SIZE/2), 2)
+                    );
+                    h -= distFromCenter * 0.4;
+                    h = Math.max(0, Math.min(1, h + 0.2));
+                    
+                    terrain[i] = h;
+                    
+                    // Moisture (affected by height and noise)
+                    let m = fractalNoise(x, y, 4, 0.5, 0.015, seed + 1000);
+                    if (h < 0.35) m = 1; // Ocean is wet
+                    moisture[i] = m;
+                    
+                    // Temperature (latitude + altitude)
+                    const latitude = Math.abs(y - WORLD_SIZE/2) / (WORLD_SIZE/2);
+                    let t = 1 - latitude * 0.8;
+                    t -= Math.max(0, (h - 0.5)) * 0.8; // Higher = colder
+                    t += fractalNoise(x, y, 2, 0.5, 0.02, seed + 2000) * 0.2;
+                    temperature[i] = Math.max(0, Math.min(1, t));
+                    
+                    // Determine biome
+                    biomes[i] = getBiome(h, m, t);
+                    
+                    // Resources (for civilization development)
+                    let r = fractalNoise(x, y, 3, 0.5, 0.03, seed + 3000);
+                    if (h < 0.35) r *= 0.3; // Less resources in ocean
+                    if (biomes[i] === 3 || biomes[i] === 4) r *= 1.5; // More in forests/grasslands
+                    resources[i] = r;
+                }
+            }
+            
+            logEvent('The world takes shape', 'creation', '#64B5F6');
+        }
+        
+        function getBiome(height, moisture, temp) {
+            if (height < 0.35) return 0; // Ocean
+            if (height < 0.38) return 1; // Beach
+            if (height > 0.8) return 2; // Mountain
+            if (temp < 0.2) return 7; // Tundra
+            if (temp < 0.35 && height > 0.6) return 8; // Snow
+            if (moisture > 0.7 && temp > 0.6) return 3; // Rainforest
+            if (moisture > 0.5) return 4; // Forest
+            if (moisture > 0.3) return 5; // Grassland
+            if (moisture < 0.25 && temp > 0.6) return 6; // Desert
+            return 5; // Default grassland
+        }
+        
+        const BIOME_COLORS = {
+            0: [30, 80, 120],    // Ocean
+            1: [194, 178, 128],  // Beach
+            2: [90, 85, 80],     // Mountain
+            3: [20, 80, 40],     // Rainforest
+            4: [40, 100, 50],    // Forest
+            5: [120, 140, 60],   // Grassland
+            6: [200, 180, 120],  // Desert
+            7: [180, 190, 180],  // Tundra
+            8: [240, 245, 250]   // Snow
+        };
+        
+        const BIOME_NAMES = ['Ocean', 'Coast', 'Mountains', 'Rainforest', 'Forest', 'Grassland', 'Desert', 'Tundra', 'Snow'];
+        
+        // ═══════════════════════════════════════════════════════════════
+        // CIVILIZATIONS
+        // ═══════════════════════════════════════════════════════════════
+        
+        class Civilization {
+            constructor(x, y) {
+                this.id = Date.now() + Math.random();
+                this.name = this.generateName();
+                this.color = [
+                    100 + Math.random() * 155,
+                    100 + Math.random() * 155,
+                    100 + Math.random() * 155
+                ];
+                this.founded = worldTime;
+                this.population = 50 + Math.floor(Math.random() * 100);
+                this.technology = 0;
+                this.culture = 0;
+                this.military = 0;
+                this.cities = [];
+                this.territory = new Set();
+                this.relations = new Map(); // civId -> relation score
+                this.traits = this.generateTraits();
+                this.alive = true;
+                
+                // Found capital
+                this.foundCity(x, y, true);
+                
+                logEvent(`${this.name} emerges`, 'civilization', `rgb(${this.color.join(',')})`, this);
+            }
+            
+            generateName() {
+                const prefixes = ['Al', 'El', 'Kor', 'Zan', 'Mir', 'Val', 'Tar', 'Oth', 'Xen', 'Vor', 'Kal', 'Nim', 'Dra', 'Sol', 'Arn'];
+                const suffixes = ['ania', 'oria', 'undia', 'eth', 'ion', 'ara', 'heim', 'gard', 'lor', 'wen', 'thas', 'mir', 'dal'];
+                return prefixes[Math.floor(Math.random() * prefixes.length)] + 
+                       suffixes[Math.floor(Math.random() * suffixes.length)];
+            }
+            
+            generateTraits() {
+                return {
+                    expansionist: Math.random(),
+                    peaceful: Math.random(),
+                    innovative: Math.random(),
+                    warlike: Math.random(),
+                    trader: Math.random()
+                };
+            }
+            
+            foundCity(x, y, isCapital = false) {
+                const city = new City(x, y, this, isCapital);
+                this.cities.push(city);
+                cities.push(city);
+                
+                // Claim territory
+                for (let dy = -5; dy <= 5; dy++) {
+                    for (let dx = -5; dx <= 5; dx++) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx >= 0 && nx < WORLD_SIZE && ny >= 0 && ny < WORLD_SIZE) {
+                            const dist = Math.sqrt(dx*dx + dy*dy);
+                            if (dist <= 5) {
+                                this.territory.add(`${nx},${ny}`);
+                            }
+                        }
+                    }
+                }
+                
+                if (!isCapital) {
+                    logEvent(`${this.name} founds ${city.name}`, 'expansion', `rgb(${this.color.join(',')})`, this);
+                }
+                
+                return city;
+            }
+            
+            update() {
+                if (!this.alive) return;
+                
+                // Population growth
+                const growthRate = 0.001 * (1 + this.technology * 0.1);
+                this.population = Math.floor(this.population * (1 + growthRate));
+                
+                // Technology advancement
+                if (Math.random() < 0.001 * (1 + this.traits.innovative)) {
+                    this.technology += 0.1;
+                    if (Math.floor(this.technology) > Math.floor(this.technology - 0.1)) {
+                        logEvent(`${this.name} advances to tech level ${Math.floor(this.technology)}`, 'technology', '#81C784', this);
+                    }
+                }
+                
+                // Cultural development
+                if (Math.random() < 0.0005) {
+                    this.culture += 0.1;
+                }
+                
+                // Expansion
+                if (this.population > this.cities.length * 500 && Math.random() < 0.002 * this.traits.expansionist) {
+                    this.tryExpand();
+                }
+                
+                // Interactions with other civs
+                civilizations.forEach(other => {
+                    if (other !== this && other.alive) {
+                        this.interact(other);
+                    }
+                });
+                
+                // Check for collapse
+                if (this.population < 10 || this.cities.length === 0) {
+                    this.collapse();
+                }
+            }
+            
+            tryExpand() {
+                // Find good spot for new city
+                const capital = this.cities[0];
+                if (!capital) return;
+                
+                let bestSpot = null;
+                let bestScore = -Infinity;
+                
+                for (let attempts = 0; attempts < 20; attempts++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 20 + Math.random() * 40;
+                    const x = Math.floor(capital.x + Math.cos(angle) * dist);
+                    const y = Math.floor(capital.y + Math.sin(angle) * dist);
+                    
+                    if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_SIZE) continue;
+                    
+                    const i = y * WORLD_SIZE + x;
+                    if (terrain[i] < 0.35 || terrain[i] > 0.8) continue; // Not water or mountains
+                    
+                    // Check not too close to existing cities
+                    let tooClose = false;
+                    cities.forEach(c => {
+                        if (Math.sqrt(Math.pow(c.x - x, 2) + Math.pow(c.y - y, 2)) < 15) {
+                            tooClose = true;
+                        }
+                    });
+                    if (tooClose) continue;
+                    
+                    const score = resources[i] + moisture[i] * 0.5 - Math.abs(temperature[i] - 0.5);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestSpot = { x, y };
+                    }
+                }
+                
+                if (bestSpot && bestScore > 0.3) {
+                    this.foundCity(bestSpot.x, bestSpot.y);
+                }
+            }
+            
+            interact(other) {
+                // Calculate distance between capitals
+                if (this.cities.length === 0 || other.cities.length === 0) return;
+                
+                const dist = Math.sqrt(
+                    Math.pow(this.cities[0].x - other.cities[0].x, 2) +
+                    Math.pow(this.cities[0].y - other.cities[0].y, 2)
+                );
+                
+                if (dist > 100) return; // Too far for interaction
+                
+                let relation = this.relations.get(other.id) || 0;
+                
+                // Conflict over territory
+                let territoryOverlap = 0;
+                this.territory.forEach(t => {
+                    if (other.territory.has(t)) territoryOverlap++;
+                });
+                
+                if (territoryOverlap > 10 && Math.random() < 0.001 * this.traits.warlike) {
+                    this.war(other);
+                    relation -= 20;
+                } else if (Math.random() < 0.0005 * this.traits.trader * other.traits.trader) {
+                    // Trade
+                    this.population += 10;
+                    other.population += 10;
+                    relation += 5;
+                    if (Math.random() < 0.1) {
+                        logEvent(`${this.name} and ${other.name} establish trade`, 'diplomacy', '#FFB74D');
+                    }
+                }
+                
+                this.relations.set(other.id, relation);
+            }
+            
+            war(other) {
+                const myStrength = this.population * (1 + this.military) * (1 + this.technology * 0.5);
+                const theirStrength = other.population * (1 + other.military) * (1 + other.technology * 0.5);
+                
+                logEvent(`${this.name} declares war on ${other.name}!`, 'war', '#E57373');
+                
+                // Resolve conflict
+                const myLosses = Math.floor(this.population * 0.1 * (theirStrength / myStrength));
+                const theirLosses = Math.floor(other.population * 0.1 * (myStrength / theirStrength));
+                
+                this.population -= myLosses;
+                other.population -= theirLosses;
+                
+                // Victor might capture a city
+                if (myStrength > theirStrength * 1.5 && other.cities.length > 1) {
+                    const captured = other.cities.pop();
+                    captured.civ = this;
+                    this.cities.push(captured);
+                    logEvent(`${this.name} captures ${captured.name}!`, 'conquest', `rgb(${this.color.join(',')})`, this);
+                } else if (theirStrength > myStrength * 1.5 && this.cities.length > 1) {
+                    const captured = this.cities.pop();
+                    captured.civ = other;
+                    other.cities.push(captured);
+                    logEvent(`${other.name} captures ${captured.name}!`, 'conquest', `rgb(${other.color.join(',')})`, other);
+                }
+            }
+            
+            collapse() {
+                this.alive = false;
+                logEvent(`${this.name} has fallen`, 'collapse', '#9E9E9E');
+                
+                // Remove cities
+                this.cities.forEach(city => {
+                    const idx = cities.indexOf(city);
+                    if (idx > -1) cities.splice(idx, 1);
+                });
+                this.cities = [];
+            }
+        }
+        
+        class City {
+            constructor(x, y, civ, isCapital) {
+                this.x = x;
+                this.y = y;
+                this.civ = civ;
+                this.isCapital = isCapital;
+                this.name = this.generateName();
+                this.population = isCapital ? 100 : 50;
+                this.founded = worldTime;
+            }
+            
+            generateName() {
+                const parts1 = ['New ', 'Old ', 'Fort ', 'Port ', 'Mount ', '', '', ''];
+                const parts2 = ['haven', 'burg', 'ton', 'ville', 'polis', 'grad', 'ford', 'bridge', 'wood', 'field', 'vale', 'gate', 'helm', 'stead'];
+                const names = ['Ark', 'Sol', 'Luna', 'Terra', 'Alba', 'Vera', 'Nova', 'Astra', 'Zion', 'Eden', 'Odin', 'Thor'];
+                
+                if (Math.random() < 0.4) {
+                    return names[Math.floor(Math.random() * names.length)] + parts2[Math.floor(Math.random() * parts2.length)];
+                }
+                return parts1[Math.floor(Math.random() * parts1.length)] + names[Math.floor(Math.random() * names.length)];
+            }
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // HISTORY & EVENTS
+        // ═══════════════════════════════════════════════════════════════
+        
+        function logEvent(text, type, color, civ = null) {
+            const event = {
+                time: worldTime,
+                text,
+                type,
+                color,
+                civ
+            };
+            history.push(event);
+            
+            // Update UI
+            const eventsDiv = document.getElementById('events');
+            const eventEl = document.createElement('div');
+            eventEl.className = 'event';
+            eventEl.style.borderColor = color;
+            eventEl.innerHTML = `
+                <div class="event-time">Year ${Math.floor(worldTime)}</div>
+                <div>${text}</div>
+            `;
+            eventsDiv.insertBefore(eventEl, eventsDiv.firstChild);
+            
+            // Keep only recent events in UI
+            while (eventsDiv.children.length > 15) {
+                eventsDiv.removeChild(eventsDiv.lastChild);
+            }
+            
+            document.getElementById('eventCount').textContent = history.length;
+        }
+        
+        function updateEra() {
+            if (worldTime < 100) era = 'The Dawn';
+            else if (worldTime < 500) era = 'The Age of Tribes';
+            else if (worldTime < 1500) era = 'The Age of Nations';
+            else if (worldTime < 3000) era = 'The Age of Empires';
+            else if (worldTime < 5000) era = 'The Age of Industry';
+            else era = 'The Modern Age';
+            
+            document.getElementById('era').textContent = era;
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // RENDERING
+        // ═══════════════════════════════════════════════════════════════
+        
+        function render() {
+            ctx.fillStyle = '#0a0a12';
+            ctx.fillRect(0, 0, width, height);
+            
+            const tileSize = camera.zoom;
+            const startX = Math.floor(camera.x - width / (2 * tileSize));
+            const startY = Math.floor(camera.y - height / (2 * tileSize));
+            const endX = Math.ceil(camera.x + width / (2 * tileSize));
+            const endY = Math.ceil(camera.y + height / (2 * tileSize));
+            
+            // Draw terrain
+            for (let y = startY; y < endY; y++) {
+                for (let x = startX; x < endX; x++) {
+                    if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_SIZE) continue;
+                    
+                    const i = y * WORLD_SIZE + x;
+                    const biome = biomes[i];
+                    const baseColor = BIOME_COLORS[biome];
+                    
+                    // Add variation
+                    const variation = (terrain[i] - 0.5) * 30;
+                    const r = Math.max(0, Math.min(255, baseColor[0] + variation));
+                    const g = Math.max(0, Math.min(255, baseColor[1] + variation));
+                    const b = Math.max(0, Math.min(255, baseColor[2] + variation));
+                    
+                    const screenX = (x - camera.x) * tileSize + width / 2;
+                    const screenY = (y - camera.y) * tileSize + height / 2;
+                    
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                    ctx.fillRect(screenX, screenY, tileSize + 1, tileSize + 1);
+                }
+            }
+            
+            // Draw territory overlays
+            if (camera.zoom > 1) {
+                civilizations.forEach(civ => {
+                    if (!civ.alive) return;
+                    ctx.fillStyle = `rgba(${civ.color[0]},${civ.color[1]},${civ.color[2]},0.15)`;
+                    civ.territory.forEach(key => {
+                        const [x, y] = key.split(',').map(Number);
+                        const screenX = (x - camera.x) * tileSize + width / 2;
+                        const screenY = (y - camera.y) * tileSize + height / 2;
+                        ctx.fillRect(screenX, screenY, tileSize + 1, tileSize + 1);
+                    });
+                });
+            }
+            
+            // Draw cities
+            cities.forEach(city => {
+                const screenX = (city.x - camera.x) * tileSize + width / 2;
+                const screenY = (city.y - camera.y) * tileSize + height / 2;
+                
+                if (screenX < -50 || screenX > width + 50 || screenY < -50 || screenY > height + 50) return;
+                
+                const size = city.isCapital ? 8 : 5;
+                const adjustedSize = size * Math.sqrt(camera.zoom);
+                
+                // City glow
+                const gradient = ctx.createRadialGradient(screenX, screenY, 0, screenX, screenY, adjustedSize * 3);
+                gradient.addColorStop(0, `rgba(${city.civ.color[0]},${city.civ.color[1]},${city.civ.color[2]},0.5)`);
+                gradient.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, adjustedSize * 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // City marker
+                ctx.fillStyle = `rgb(${city.civ.color[0]},${city.civ.color[1]},${city.civ.color[2]})`;
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, adjustedSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // City name (if zoomed in enough)
+                if (camera.zoom > 3) {
+                    ctx.fillStyle = '#fff';
+                    ctx.font = `${10 + camera.zoom}px system-ui`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(city.name, screenX, screenY - adjustedSize - 5);
+                }
+            });
+            
+            // Render minimap
+            renderMinimap();
+        }
+        
+        function renderMinimap() {
+            minimapCanvas.width = 150;
+            minimapCanvas.height = 150;
+            
+            const scale = 150 / WORLD_SIZE;
+            
+            // Draw terrain
+            const imageData = minimapCtx.createImageData(150, 150);
+            for (let y = 0; y < 150; y++) {
+                for (let x = 0; x < 150; x++) {
+                    const worldX = Math.floor(x / scale);
+                    const worldY = Math.floor(y / scale);
+                    const i = worldY * WORLD_SIZE + worldX;
+                    const biome = biomes[i] || 0;
+                    const color = BIOME_COLORS[biome];
+                    
+                    const pixelIndex = (y * 150 + x) * 4;
+                    imageData.data[pixelIndex] = color[0];
+                    imageData.data[pixelIndex + 1] = color[1];
+                    imageData.data[pixelIndex + 2] = color[2];
+                    imageData.data[pixelIndex + 3] = 255;
+                }
+            }
+            minimapCtx.putImageData(imageData, 0, 0);
+            
+            // Draw cities
+            cities.forEach(city => {
+                minimapCtx.fillStyle = `rgb(${city.civ.color[0]},${city.civ.color[1]},${city.civ.color[2]})`;
+                minimapCtx.beginPath();
+                minimapCtx.arc(city.x * scale, city.y * scale, 2, 0, Math.PI * 2);
+                minimapCtx.fill();
+            });
+            
+            // Draw camera viewport
+            const viewWidth = width / camera.zoom * scale;
+            const viewHeight = height / camera.zoom * scale;
+            minimapCtx.strokeStyle = 'rgba(255,255,255,0.8)';
+            minimapCtx.lineWidth = 1;
+            minimapCtx.strokeRect(
+                camera.x * scale - viewWidth / 2,
+                camera.y * scale - viewHeight / 2,
+                viewWidth,
+                viewHeight
+            );
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // SIMULATION
+        // ═══════════════════════════════════════════════════════════════
+        
+        function simulate() {
+            for (let t = 0; t < timeSpeed; t++) {
+                worldTime += 0.1;
+                
+                // Spawn new civilizations
+                if (civilizations.length < 12 && Math.random() < 0.0005) {
+                    // Find good spot
+                    for (let attempts = 0; attempts < 50; attempts++) {
+                        const x = Math.floor(Math.random() * WORLD_SIZE);
+                        const y = Math.floor(Math.random() * WORLD_SIZE);
+                        const i = y * WORLD_SIZE + x;
+                        
+                        if (terrain[i] > 0.4 && terrain[i] < 0.7 && resources[i] > 0.4) {
+                            // Check not too close to existing cities
+                            let tooClose = false;
+                            cities.forEach(c => {
+                                if (Math.sqrt(Math.pow(c.x - x, 2) + Math.pow(c.y - y, 2)) < 30) {
+                                    tooClose = true;
+                                }
+                            });
+                            
+                            if (!tooClose) {
+                                civilizations.push(new Civilization(x, y));
+                                break;
+                            }
+                        }
+                    }
+                }
+                
+                // Update civilizations
+                civilizations.forEach(civ => civ.update());
+                
+                // Update era
+                updateEra();
+            }
+            
+            // Update stats
+            const aliveCivs = civilizations.filter(c => c.alive);
+            const totalPop = aliveCivs.reduce((sum, c) => sum + c.population, 0);
+            
+            document.getElementById('age').textContent = `Year ${Math.floor(worldTime)}`;
+            document.getElementById('civCount').textContent = aliveCivs.length;
+            document.getElementById('popCount').textContent = formatNumber(totalPop);
+            document.getElementById('cityCount').textContent = cities.length;
+        }
+        
+        function formatNumber(n) {
+            if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+            if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+            return n.toString();
+        }
+        
+        // ═══════════════════════════════════════════════════════════════
+        // CONTROLS
+        // ═══════════════════════════════════════════════════════════════
+        
+        let isDragging = false;
+        let lastMouse = { x: 0, y: 0 };
+        
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastMouse = { x: e.clientX, y: e.clientY };
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const dx = (e.clientX - lastMouse.x) / camera.zoom;
+                const dy = (e.clientY - lastMouse.y) / camera.zoom;
+                camera.x -= dx;
+                camera.y -= dy;
+                
+                // Clamp to world bounds
+                camera.x = Math.max(0, Math.min(WORLD_SIZE, camera.x));
+                camera.y = Math.max(0, Math.min(WORLD_SIZE, camera.y));
+                
+                lastMouse = { x: e.clientX, y: e.clientY };
+            }
+        });
+        
+        canvas.addEventListener('mouseup', () => isDragging = false);
+        canvas.addEventListener('mouseleave', () => isDragging = false);
+        
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
+            camera.zoom = Math.max(0.5, Math.min(20, camera.zoom * zoomFactor));
+        });
+        
+        // Touch support
+        let lastTouch = null;
+        let lastTouchDist = null;
+        
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            } else if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                lastTouchDist = Math.sqrt(dx * dx + dy * dy);
+            }
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && lastTouch) {
+                const dx = (e.touches[0].clientX - lastTouch.x) / camera.zoom;
+                const dy = (e.touches[0].clientY - lastTouch.y) / camera.zoom;
+                camera.x -= dx;
+                camera.y -= dy;
+                camera.x = Math.max(0, Math.min(WORLD_SIZE, camera.x));
+                camera.y = Math.max(0, Math.min(WORLD_SIZE, camera.y));
+                lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            } else if (e.touches.length === 2 && lastTouchDist) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                const scale = dist / lastTouchDist;
+                camera.zoom = Math.max(0.5, Math.min(20, camera.zoom * scale));
+                lastTouchDist = dist;
+            }
+        });
+        
+        canvas.addEventListener('touchend', () => {
+            lastTouch = null;
+            lastTouchDist = null;
+        });
+        
+        // Time controls
+        document.querySelectorAll('.time-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                timeSpeed = parseInt(btn.dataset.speed);
+            });
+        });
+        
+        // Minimap click to jump
+        minimapCanvas.addEventListener('click', (e) => {
+            const rect = minimapCanvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width * WORLD_SIZE;
+            const y = (e.clientY - rect.top) / rect.height * WORLD_SIZE;
+            camera.x = x;
+            camera.y = y;
+        });
+        
+        // ═══════════════════════════════════════════════════════════════
+        // MAIN LOOP
+        // ═══════════════════════════════════════════════════════════════
+        
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        
+        function loop() {
+            simulate();
+            render();
+            requestAnimationFrame(loop);
+        }
+        
+        // Initialize
+        window.addEventListener('resize', resize);
+        resize();
+        generateWorld();
+        loop();
+        
+        console.log('Cosmos initialized. World size:', WORLD_SIZE, 'x', WORLD_SIZE);
+    </script>
+</body>
+</html>
